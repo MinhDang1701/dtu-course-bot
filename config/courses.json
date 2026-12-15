@@ -1,5 +1,13 @@
 {
-  "courses": [],
+  "courses": [
+    {
+      "course_id": "615",
+      "semester_id": "95",
+      "timespan_id": "95",
+      "course_name": "CMU-CS thầy Huy",
+      "watch_classes": []
+    }
+  ],
   "semester_id": "95",
   "timespan_id": "95"
 }
