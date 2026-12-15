@@ -38,10 +38,12 @@ jobs:
           repository: MinhDang1701/dtu-course-bot-data
           ref: main
           token: ${{ secrets.DTU_DATA_TOKEN }}
+          persist-credentials: false
           path: .dtu-private-data
       - name: Copy and validate snapshot without printing data
         env:
           SNAPSHOT: ${{ inputs.snapshot }}
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
         run: |
           [[ "$SNAPSHOT" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$SNAPSHOT" HEAD
@@ -62,4 +64,4 @@ jobs:
           git config user.email actions@github.com
           git add -- "${files[@]}"
           git commit -qm "Initialize private bot data"
-          git push origin HEAD:refs/heads/main
+          bash ../scripts/push_private_data.sh

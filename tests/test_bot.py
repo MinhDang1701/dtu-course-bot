@@ -210,3 +210,21 @@ class TokenReminderTests(unittest.TestCase):
         self.assertEqual(invalid, ['DTU_CRON_TOKEN_EXPIRES_ON'])
         self.assertEqual(len(messages), 1)
         self.assertIn('DTU_DATA_TOKEN còn 1 ngày', messages[0])
+
+
+class StatusDiagnosticsTests(unittest.TestCase):
+    def test_status_lists_safe_reasons_without_legacy_exception_text(self):
+        errors = [{'course_id': '615', 'reason': 'fetch'},
+                  {'course_id': '1860', 'reason': 'section'},
+                  'legacy https://example.org/private-query']
+        with patch.object(commands, 'load_state', return_value={'_check_errors': errors}):
+            reply = commands.cmd_status({'courses': []}, [])
+        self.assertIn('Môn 615: Không tải được danh sách lớp', reply)
+        self.assertIn('Môn 1860: Không tìm thấy lớp', reply)
+        self.assertNotIn('private-query', reply)
+
+    def test_failed_fetch_records_category_not_raw_exception(self):
+        errors = []
+        with patch.object(watcher, 'fetch_class_list_html', side_effect=OSError('private-query')):
+            watcher.check_watched_classes({'courses': [COURSE]}, {}, errors)
+        self.assertEqual(errors, [{'course_id': COURSE['course_id'], 'reason': 'fetch'}])

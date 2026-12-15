@@ -74,3 +74,15 @@ jobs:
           token: ${{ secrets.DTU_DATA_TOKEN }}
           persist-credentials: false
           path: .dtu-private-data
+      - name: Verify private push authentication without updating remote data
+        if: github.event_name == 'workflow_dispatch' && inputs.private_preflight && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        working-directory: .dtu-private-data
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
+        run: |
+          if git config --local --get-regexp '^http\..*\.extraheader$' >/dev/null; then
+            echo '::error::Unexpected persisted checkout credentials.'
+            exit 1
+          fi
+          git -c user.name=dtu-course-bot -c user.email=actions@github.com commit --allow-empty -qm 'Local authentication probe'
+          bash ../scripts/push_private_data.sh --dry-run
