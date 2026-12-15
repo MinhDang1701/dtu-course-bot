@@ -1,0 +1,65 @@
+name: Migrate bot data to private storage
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Full SHA of the last public main commit with bot data
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dtu-bot-state-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify destination is private before copying anything
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Thiếu secret DTU_DATA_TOKEN."
+            exit 1
+          fi
+          test "$(gh api repos/MinhDang1701/dtu-course-bot-data --jq .private)" = true
+      - uses: actions/checkout@v4
+        with:
+          repository: MinhDang1701/dtu-course-bot-data
+          ref: main
+          token: ${{ secrets.DTU_DATA_TOKEN }}
+          path: .dtu-private-data
+      - name: Copy and validate snapshot without printing data
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+        run: |
+          [[ "$SNAPSHOT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$SNAPSHOT" HEAD
+          files=(config/courses.json state/state.json state/telegram_offset.json)
+          for file in "${files[@]}"; do
+            if [ -e ".dtu-private-data/$file" ]; then
+              echo "::error::Kho riêng đã có dữ liệu; không ghi đè."
+              exit 1
+            fi
+          done
+          mkdir -p .dtu-private-data/config .dtu-private-data/state
+          for file in "${files[@]}"; do
+            git show "$SNAPSHOT:$file" > ".dtu-private-data/$file"
+          done
+          python scripts/validate_private_data.py .dtu-private-data
+          cd .dtu-private-data
+          git config user.name dtu-course-bot
+          git config user.email actions@github.com
+          git add -- "${files[@]}"
+          git commit -qm "Initialize private bot data"
+          git push origin HEAD:refs/heads/main

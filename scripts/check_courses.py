@@ -125,7 +125,6 @@ if __name__ == "__main__":
     if not args.stage_only:
         deliver_pending()
     if load_state().get("_check_errors"):
-        for error in load_state()["_check_errors"]:
-            print(error)
+        print(f"Kiểm tra DTU có {len(load_state()['_check_errors'])} lỗi. Xem /status trong Telegram.")
         if not args.stage_only:
             raise SystemExit(1)

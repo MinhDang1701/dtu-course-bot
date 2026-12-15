@@ -10,17 +10,41 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   check-courses:
     name: "Job 2 - Check lớp học trên website Duy Tân"
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    env:
+      DTU_DATA_ROOT: ${{ github.workspace }}/.dtu-private-data
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+          persist-credentials: false
+
+      - name: Kiểm tra cấu hình kho dữ liệu riêng
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Thiếu secret DTU_DATA_TOKEN; không dùng dữ liệu công khai thay thế."
+            exit 1
+          fi
+          test "$(gh api repos/MinhDang1701/dtu-course-bot-data --jq .private)" = true
+
+      - name: Đọc kho dữ liệu riêng
+        uses: actions/checkout@v4
+        with:
+          repository: MinhDang1701/dtu-course-bot-data
+          ref: main
+          token: ${{ secrets.DTU_DATA_TOKEN }}
+          path: .dtu-private-data
+
+      - name: Xác nhận đã chuyển dữ liệu
+        run: python scripts/validate_private_data.py
 
       - uses: actions/setup-python@v5
         with:
@@ -36,12 +60,13 @@ jobs:
         run: python scripts/check_courses.py --stage-only
 
       - name: Commit trạng thái trước khi gửi
+        working-directory: .dtu-private-data
         run: |
           git config user.name "dtu-course-bot"
           git config user.email "actions@github.com"
           git add state/state.json
           git diff --staged --quiet || git commit -m "Cap nhat trang thai lop hoc [skip ci]"
-          git push origin "HEAD:${GITHUB_REF}"
+          git push origin HEAD:refs/heads/main
 
 
       - name: Gửi cảnh báo đã lưu
@@ -51,7 +76,8 @@ jobs:
         run: |
           result=0
           python scripts/check_courses.py --deliver-only || result=$?
+          cd "$DTU_DATA_ROOT"
           git add state/state.json
           git diff --staged --quiet || git commit -m "Luu ket qua gui canh bao [skip ci]"
-          git push origin "HEAD:${GITHUB_REF}"
+          git push origin HEAD:refs/heads/main
           exit "$result"

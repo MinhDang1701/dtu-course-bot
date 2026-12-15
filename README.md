@@ -122,9 +122,7 @@ tiếp theo; dùng `/untrack` rồi `/track` và `/select` để chuyển lớp 
 │   ├── common.py                 # hàm dùng chung (đọc/ghi config, gọi Telegram API, fetch/parse)
 │   ├── telegram_commands.py      # JOB 1
 │   └── check_courses.py          # JOB 2
-├── config/courses.json           # danh sách môn/lớp đang theo dõi (tự cập nhật)
-├── state/state.json              # trạng thái lớp lần check trước (tự cập nhật)
-├── state/telegram_offset.json    # offset getUpdates (tự cập nhật)
+├── examples/data/                # JSON mẫu, không chứa dữ liệu theo dõi thật
 └── requirements.txt
 ```
 
@@ -147,3 +145,33 @@ cần secrets và không gọi mạng (chưa cấu hình môn):
 ```sh
 DTU_DATA_ROOT="$(mktemp -d)" python scripts/check_courses.py --stage-only
 ```
+
+## 7. Kho dữ liệu riêng, giữ code và Actions public
+
+Hai workflow bot chạy ở repo code nhưng đọc/ghi JSON qua `DTU_DATA_ROOT` trong
+repo private `MinhDang1701/dtu-course-bot-data`. Repo code chỉ chứa dữ liệu mẫu
+ở `examples/data/`. Repo dữ liệu không cần bật Actions hay chứa workflow.
+
+### Chuyển dữ liệu lần đầu
+
+1. Xác nhận repo dữ liệu **Private** và đã có nhánh `main` (khởi tạo bằng một
+   README không chứa dữ liệu). Tạo fine-grained PAT chỉ chọn repo dữ liệu,
+   với **Contents: Read and write**; lưu vào Actions secret `DTU_DATA_TOKEN`
+   của repo code. Không thêm token vào URL, cron-job.org, commit hay chat.
+2. Tạm dừng các job cron và tắt hai workflow bot trên GitHub để dừng cả lịch
+   nội bộ. Chờ các lượt đang chạy kết thúc. Ghi lại **SHA đầy đủ của commit
+   cuối trên `main` còn chứa dữ liệu bot**, ngay trước khi merge bản chuyển đổi.
+3. Sau khi merge, chạy workflow **Migrate bot data to private storage** trên
+   `main`, nhập SHA đó vào `snapshot`. Workflow chỉ copy ba file dữ liệu từ
+   commit đó, kiểm tra đích là private, xác thực JSON, rồi push vào kho riêng.
+   Nếu kho riêng đã có bất kỳ file dữ liệu nào, workflow dừng và không ghi đè.
+4. Khi migration thành công, bật lại hai workflow. Thử gửi `/status`, chạy
+   **Telegram Commands Handler** và **DTU Course Watcher** trên `main`, kiểm
+   tra quyền ghi vào kho riêng, rồi bật lại lịch cron bên ngoài như cũ.
+   Không có cảnh báo nếu số chỗ không tăng là bình thường.
+
+Nếu thiếu token, repo đích không private hoặc dữ liệu chưa sẵn sàng, bot dừng
+thay vì đọc/ghi vào repo public. Khi đổi token, cập nhật `DTU_DATA_TOKEN` trước
+khi token cũ hết hạn. Việc chuyển chỉ ngăn các cập nhật dữ liệu mới lên repo
+public và bỏ file thật khỏi bản mới nhất; các commit public cũ vẫn còn trong
+lịch sử. Không tự viết lại lịch sử hoặc chép đè dữ liệu private khi rollback.
