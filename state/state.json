@@ -22,14 +22,5 @@
   },
   "_last_attempt_time": "2026-12-16 01:30:31",
   "_check_errors": [],
-  "_last_success_time": "2026-12-16 01:30:31",
-  "_pending_alerts": [
-    {
-      "course_name": "CMU-CS 445 LIS thầy Huy",
-      "class_code": "LIS",
-      "prev_slots": 5,
-      "new_slots": 6,
-      "status": "Còn 6 chỗ"
-    }
-  ]
+  "_last_success_time": "2026-12-16 01:30:31"
 }
