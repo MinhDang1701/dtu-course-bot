@@ -44,14 +44,15 @@ def check_watched_classes(cfg, state, errors=None):
             )
             classes = parse_class_list(html)
         except Exception as e:
-            errors.append(f"{course['course_id']}: {e}")
+            errors.append({"course_id": str(course["course_id"]),
+                           "reason": "parse" if isinstance(e, ValueError) else "fetch"})
             continue
 
         seen = set()
         for code in watch:
             current = resolve_class(classes, code)
             if not current or current["slots"] is None:
-                errors.append(f"{course['course_id']}:{code}: thiếu lớp hoặc số chỗ không rõ")
+                errors.append({"course_id": str(course["course_id"]), "reason": "section"})
                 continue
             key = json.dumps([str(course[k]) for k in ("course_id", "semester_id", "timespan_id")] + [current["reg_code"]])
             if key in seen:
@@ -117,14 +118,17 @@ def deliver_pending():
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stage-only", action="store_true")
-    parser.add_argument("--deliver-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage-only", action="store_true")
+    mode.add_argument("--deliver-only", action="store_true")
+    mode.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
-    if not args.deliver_only:
+    if not (args.deliver_only or args.report_only):
         main()
-    if not args.stage_only:
+    if not (args.stage_only or args.report_only):
         deliver_pending()
-    if load_state().get("_check_errors"):
-        print(f"Kiểm tra DTU có {len(load_state()['_check_errors'])} lỗi. Xem /status trong Telegram.")
-        if not args.stage_only:
+    if not (args.stage_only or args.deliver_only):
+        errors = load_state().get("_check_errors", [])
+        if errors:
+            print(f"Kiểm tra dữ liệu lớp có {len(errors)} lỗi. Xem /status trong Telegram.")
             raise SystemExit(1)

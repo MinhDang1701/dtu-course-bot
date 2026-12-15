@@ -190,14 +190,32 @@ def cmd_status(cfg, args):
     sem_str = cfg.get("semester_id") if cfg.get("semester_id") is not None else "(chưa khai báo)"
     time_str = cfg.get("timespan_id") if cfg.get("timespan_id") is not None else "(chưa khai báo)"
 
-    return (f"🤖 Bot đang hoạt động.\n"
-            f"Semester ID: {sem_str}\n"
-            f"Timespan ID: {time_str}\n"
-            f"Số môn theo dõi: {total_courses}\n"
-            f"Số lớp đang theo dõi: {total_classes}\n"
-            f"Lần thành công gần nhất: {last_check}\n"
-            f"Lần thử gần nhất: {state.get('_last_attempt_time', 'chưa kiểm tra')}\n"
-            f"Số lỗi lần gần nhất: {len(state.get('_check_errors', []))}")
+    errors = state.get("_check_errors", [])
+    labels = {
+        "parse": "Không đọc được cấu trúc danh sách lớp",
+        "fetch": "Không tải được danh sách lớp",
+        "section": "Không tìm thấy lớp hoặc chưa rõ số chỗ",
+    }
+    lines = [
+        "🤖 Bot đang hoạt động.",
+        f"Semester ID: {sem_str}",
+        f"Timespan ID: {time_str}",
+        f"Số môn theo dõi: {total_courses}",
+        f"Số lớp đang theo dõi: {total_classes}",
+        f"Lần thành công gần nhất: {last_check}",
+        f"Lần thử gần nhất: {state.get('_last_attempt_time', 'chưa kiểm tra')}",
+        f"Số lỗi lần gần nhất: {len(errors)}",
+    ]
+    for error in errors[:5]:
+        if not isinstance(error, dict):
+            lines.append("• Lỗi từ bản cũ; xem lại sau lượt kiểm tra tiếp theo.")
+            continue
+        course_id = str(error.get("course_id", ""))
+        course = f"Môn {course_id}" if course_id.isascii() and course_id.isdecimal() else "Môn chưa rõ"
+        lines.append(f"• {course}: {labels.get(error.get('reason'), 'Lỗi kiểm tra lớp')}")
+    if len(errors) > 5:
+        lines.append(f"… và {len(errors) - 5} lỗi khác.")
+    return "\n".join(lines)
 
 
 def cmd_help(cfg, args):

@@ -39,6 +39,7 @@ jobs:
           repository: MinhDang1701/dtu-course-bot-data
           ref: main
           token: ${{ secrets.DTU_DATA_TOKEN }}
+          persist-credentials: false
           path: .dtu-private-data
 
       - name: Xác nhận đã chuyển dữ liệu
@@ -60,12 +61,14 @@ jobs:
 
       - name: Commit thay đổi (config + offset)
         working-directory: .dtu-private-data
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
         run: |
           git config user.name "dtu-course-bot"
           git config user.email "actions@github.com"
           git add config/courses.json state/telegram_offset.json
           git diff --staged --quiet || git commit -m "Cap nhat lenh Telegram [skip ci]"
-          git push origin HEAD:refs/heads/main
+          bash ../scripts/push_private_data.sh
 
 
       - name: Gửi phản hồi sau khi lưu cấu hình

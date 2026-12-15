@@ -41,6 +41,7 @@ jobs:
           repository: MinhDang1701/dtu-course-bot-data
           ref: main
           token: ${{ secrets.DTU_DATA_TOKEN }}
+          persist-credentials: false
           path: .dtu-private-data
 
       - name: Xác nhận đã chuyển dữ liệu
@@ -61,23 +62,30 @@ jobs:
 
       - name: Commit trạng thái trước khi gửi
         working-directory: .dtu-private-data
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
         run: |
           git config user.name "dtu-course-bot"
           git config user.email "actions@github.com"
           git add state/state.json
           git diff --staged --quiet || git commit -m "Cap nhat trang thai lop hoc [skip ci]"
-          git push origin HEAD:refs/heads/main
+          bash ../scripts/push_private_data.sh
 
 
       - name: Gửi cảnh báo đã lưu
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/check_courses.py --deliver-only
+
+      - name: Lưu kết quả gửi vào kho riêng
+        working-directory: .dtu-private-data
+        env:
+          GH_TOKEN: ${{ secrets.DTU_DATA_TOKEN }}
         run: |
-          result=0
-          python scripts/check_courses.py --deliver-only || result=$?
-          cd "$DTU_DATA_ROOT"
           git add state/state.json
           git diff --staged --quiet || git commit -m "Luu ket qua gui canh bao [skip ci]"
-          git push origin HEAD:refs/heads/main
-          exit "$result"
+          bash ../scripts/push_private_data.sh
+
+      - name: Kiểm tra kết quả đọc dữ liệu lớp
+        run: python scripts/check_courses.py --report-only
