@@ -6,10 +6,9 @@ trên GitHub Actions (không cần bật máy tính, không cần VPS).
 ## 1. Setup ban đầu
 
 1. Tạo bot Telegram qua **@BotFather** trên Telegram → lấy `TELEGRAM_BOT_TOKEN`.
-2. Lấy `TELEGRAM_CHAT_ID` của bạn: nhắn vài tin cho bot vừa tạo, sau đó mở
-   trình duyệt vào:
-   `https://api.telegram.org/bot<TOKEN>/getUpdates`
-   → tìm trường `"chat":{"id": ...}` — đó là chat id của bạn.
+2. Nhắn bot từ chat riêng hoặc nhóm cần dùng, rồi gọi `getUpdates` của Telegram
+   từ môi trường riêng để lấy `message.chat.id` và, nếu dùng nhóm, `message.from.id`.
+   Không chia sẻ URL chứa token hoặc ghi token vào repo.
 3. Tạo 1 repo GitHub mới (public để không tốn phút chạy, hoặc private nếu
    muốn giấu code — private thì nên tăng chu kỳ cron lên 20-30 phút để
    không vượt 2.000 phút/tháng free).
@@ -18,34 +17,50 @@ trên GitHub Actions (không cần bật máy tính, không cần VPS).
    secret**, thêm 2 secret:
    - `TELEGRAM_BOT_TOKEN`
    - `TELEGRAM_CHAT_ID`
+   - `TELEGRAM_ALLOWED_USER_IDS` (chỉ cần cho nhóm): các ID người được phép
+     gửi lệnh, phân cách bằng dấu phẩy. Không cấu hình thì bot bỏ qua lệnh từ nhóm.
 6. Vào tab **Actions** của repo, bấm **Enable workflows** nếu bị tắt mặc định.
-7. Có thể bấm **Run workflow** (workflow_dispatch) để test thử ngay, không
-   cần đợi tới chu kỳ cron.
+7. Chạy thử **Telegram Commands Handler** hoặc **DTU Course Watcher** bằng
+   **Run workflow** trên nhánh mặc định. Hai workflow cần quyền ghi nội dung
+   (`contents: write`); quy tắc bảo vệ nhánh phải cho phép cơ chế lưu trạng thái
+   bằng commit. Không cần cấp quyền ghi hoặc secrets cho workflow chạy test PR.
+
+Bot chỉ nhận lệnh từ `TELEGRAM_CHAT_ID`. Nếu đó là nhóm, người gửi còn phải
+nằm trong `TELEGRAM_ALLOWED_USER_IDS`. Tin nhắn đã chỉnh sửa không được chạy lại.
 
 ## 2. Cách dùng qua Telegram
 
-```
-/hocky <semester_id> <timespan_id>
-```
-Ví dụ: `/hocky 95 95`
-→ Cài đặt học kỳ mặc định (semester_id và timespan_id). Lệnh này là bắt buộc chạy trước khi sử dụng `/track` lần đầu.
+Gửi `/help` để xem danh sách lệnh ngay trong Telegram.
 
+**Cách nhanh: dán link trang chi tiết môn trên thanh địa chỉ**, không cần mở
+DevTools hay đặt `/hocky`. Dán URL thuần, không dùng cú pháp link Markdown:
+
+```text
+/track https://courses.duytan.edu.vn/Sites/Home_ChuongTrinhDaoTao.aspx?p=home_listcoursedetail&courseid=615&timespan=96&t=s
 ```
-/track <course_id hoặc URL môn học> <ten_mon>
-```
-Ví dụ: `/track 1860 HIS362` hoặc `/track https://courses.duytan.edu.vn/Modules/academicprogram/CourseClassResult.aspx?courseid=1860&semesterid=95&timespan=95 HIS362`
-→ Thêm môn theo dõi. Lệnh sẽ tự động sử dụng `semester_id` và `timespan_id` được cấu hình từ `/hocky`. Bot sẽ tự động lấy và gửi về danh sách toàn bộ lớp của môn này ngay lập tức.
+
+Bot lấy mã môn và đợt từ link, rồi tìm học kỳ trong liên kết lớp trên trang DTU.
+Có thể thêm tên hiển thị sau URL; nếu bỏ qua, bot dùng tên rút ra từ danh sách
+lớp. Link `CourseClassResult.aspx` có đủ ba ID cũng được hỗ trợ. Bot không lưu
+môn nếu không xác định được một kỳ duy nhất hoặc không đọc được danh sách lớp.
+Nhớ chọn đúng kỳ trên trang DTU trước khi sao chép link.
+
+**Cách nhập mã môn:** dùng `/hocky 95 95` để đặt mặc định, rồi gửi
+`/track 1860 HIS362`. Gửi `/hocky` không có tham số để xem mặc định hiện tại.
+Thêm bằng link không thay đổi các giá trị mặc định này.
 
 ```
 /classes <course_id>
 ```
-Yêu cầu bot lấy và gửi danh sách lớp hiện tại của 1 môn đã track ngay lập tức.
+Yêu cầu bot lấy và gửi danh sách lớp hiện tại của 1 môn đã track khi workflow xử lý lệnh chạy.
 
 ```
 /select <course_id> <ma_lop_1> <ma_lop_2> ...
 ```
 Ví dụ: `/select 1860 A AE`
-→ Chỉ theo dõi 2 lớp A và AE của môn 1860, các lớp khác bị bỏ qua.
+→ Chỉ theo dõi 2 lớp A và AE của môn 1860. Nếu mã ngắn bị trùng, dùng mã
+đăng ký đầy đủ hiển thị trong `/classes`. Bot kiểm tra mã trước khi lưu.
+Lượt kiểm tra đầu tiên của một lớp chỉ ghi nhận số chỗ làm mốc, không gửi cảnh báo.
 
 ```
 /list
@@ -62,7 +77,13 @@ Ngừng theo dõi 1 môn (dùng khi sang học kỳ mới, đổi mã môn).
 ```
 Kiểm tra bot còn hoạt động, xem lần check gần nhất.
 
-**Lưu ý về độ trễ lệnh:** Vì job xử lý lệnh Telegram được gọi qua API bên ngoài mỗi 1-2 phút/lần, các lệnh của bạn sẽ được bot phản hồi trong vòng 1-2 phút. Danh sách lớp học cũng sẽ được gửi ngay lập tức trong phản hồi đó.
+**Độ trễ lệnh:** Workflow xử lý Telegram trong repo chỉ chạy theo
+`workflow_dispatch`. Sau khi nhắn lệnh, bấm **Run workflow** hoặc cấu hình
+bộ lập lịch bên ngoài gọi API `workflow_dispatch` của GitHub cho workflow này
+trên nhánh mặc định. Repo không cung cấp bộ lập lịch đó hoặc cam kết độ trễ
+1–2 phút. Workflow kiểm tra chỗ chạy theo cron danh nghĩa 15 phút/lần.
+Hai workflow dùng chung nhóm `concurrency`; GitHub có thể thay thế một lượt
+đang chờ bằng lượt mới hơn, nên đây không phải hàng đợi FIFO.
 
 ## 3. Cách lấy `course_id`, `semester_id`, `timespan_id`
 
@@ -70,17 +91,22 @@ Mở trang môn học trên `courses.duytan.edu.vn`, mở DevTools (F12) → tab
 Network → tìm request tới `CourseClassResult.aspx` → xem các tham số
 `courseid`, `semesterid`, `timespan` trong URL.
 
-## 4. Điểm cần kiểm tra lại (parser chưa được xác nhận với HTML thật)
+## 4. Xử lý khi kiểm tra thất bại
 
-File `scripts/check_courses.py`, hàm `parse_class_list()`, hiện đang **dự
-đoán** cấu trúc HTML trả về từ `CourseClassResult.aspx` (thử tìm `<table>`
-trước, fallback quét text thô). Nếu sau khi chạy thử mà:
-- Không parse ra lớp nào, hoặc
-- Trạng thái/chỗ trống hiển thị sai
+`parse_class_list()` trong `scripts/common.py` đọc bảng `tb-calendar` và
+các dòng `tr.lop`. Nếu trang thay cấu trúc hoặc số chỗ không đọc được, bot
+không ghi đè số chỗ hợp lệ trước đó. Xem log workflow và `/status` để phân biệt
+lần thử gần nhất và lần kiểm tra thành công gần nhất. Khi cần cập nhật parser,
+chụp một mẫu HTML đã bỏ dữ liệu cá nhân và bổ sung vào bộ test.
 
-→ Hãy lấy đoạn HTML thật (DevTools → Network → request
-`CourseClassResult.aspx` → tab Response → copy toàn bộ) và gửi lại để chỉnh
-hàm `parse_class_list()` cho chính xác.
+Cảnh báo được lưu vào trạng thái trước khi gửi. Nếu gửi thất bại, lượt chạy
+sau sẽ thử lại; vẫn có thể có tin trùng nếu chỉ một phần tin được gửi hoặc
+GitHub không lưu được xác nhận sau khi gửi. Phản hồi lệnh chỉ được gửi sau
+khi cấu hình và offset đã được đẩy lên Git; nếu gửi phản hồi thất bại, kiểm tra
+log và dùng `/list` hoặc `/status` thay vì giả định thay đổi chưa được lưu.
+Sau khi nâng cấp khóa trạng thái, số chỗ của các lớp đang theo dõi được lấy làm
+mốc mới ở lần đọc hợp lệ đầu tiên. `/hocky` chỉ đổi mặc định cho lượt `/track`
+tiếp theo; dùng `/untrack` rồi `/track` và `/select` để chuyển lớp cũ sang kỳ mới.
 
 ## 5. Cấu trúc project
 
@@ -96,4 +122,24 @@ hàm `parse_class_list()` cho chính xác.
 ├── state/state.json              # trạng thái lớp lần check trước (tự cập nhật)
 ├── state/telegram_offset.json    # offset getUpdates (tự cập nhật)
 └── requirements.txt
+```
+
+## 6. Phát triển và kiểm thử cục bộ
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+PYTHONPATH=scripts python -m unittest discover -s tests -v
+```
+
+Bộ test dùng HTML mẫu và mô phỏng Telegram, không cần thông tin xác thực.
+`requirements.txt` khóa cả phụ thuộc bắc cầu. Khi thử script thật, đặt
+`DTU_DATA_ROOT` thành đường dẫn tuyệt đối tới thư mục tạm để không ghi đè dữ
+liệu trong repo. Các đường dẫn `config/courses.json`, `state/state.json` và
+`state/telegram_offset.json` được tính từ thư mục đó. Ví dụ chạy thử không
+cần secrets và không gọi mạng (chưa cấu hình môn):
+
+```sh
+DTU_DATA_ROOT="$(mktemp -d)" python scripts/check_courses.py --stage-only
 ```
