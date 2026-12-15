@@ -20,9 +20,8 @@
     "slots": 5,
     "status": "Còn 5 chỗ"
   },
-  "_last_attempt_time": "2026-12-16 00:30:42",
-  "_check_errors": [
-    "615: HTTPSConnectionPool(host='courses.duytan.edu.vn', port=443): Max retries exceeded with url: /Modules/academicprogram/CourseClassResult.aspx?courseid=615&semesterid=96&timespan=96 (Caused by NameResolutionError(\"HTTPSConnection(host='courses.duytan.edu.vn', port=443): Failed to resolve 'courses.duytan.edu.vn' ([Errno -3] Temporary failure in name resolution)\"))"
-  ],
-  "_last_success_time": "2026-12-16 00:15:24"
+  "_last_attempt_time": "2026-12-16 00:45:26",
+  "_check_errors": [],
+  "_last_success_time": "2026-12-16 00:45:26",
+  "_pending_alerts": []
 }
