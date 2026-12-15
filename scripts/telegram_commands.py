@@ -29,6 +29,8 @@ from common import (
     find_course,
     parse_track_target,
     discover_semester,
+    SemesterNotFound,
+    VERIFIED_SEMESTERS,
     fetch_class_list_html,
     parse_class_list,
     resolve_class,
@@ -55,6 +57,7 @@ def cmd_track(cfg, args):
         return "❌ Cú pháp: /track <link trang môn DTU> [tên] hoặc /track <mã môn> <tên>"
     try:
         course_id, semester_id, timespan_id = parse_track_target(args[0])
+        from_link = timespan_id is not None
         if find_course(cfg, course_id):
             return f"⚠️ Môn {course_id} đã có. Dùng /classes {course_id} để xem hoặc /untrack {course_id} trước khi đổi kỳ."
         if timespan_id is None:
@@ -64,7 +67,12 @@ def cmd_track(cfg, args):
             if len(args) < 2:
                 return "❌ Cú pháp: /track <mã môn> <tên môn>"
         elif semester_id is None:
-            semester_id = discover_semester(course_id, timespan_id)
+            try:
+                semester_id = discover_semester(course_id, timespan_id)
+            except SemesterNotFound:
+                semester_id = cfg.get("verified_semesters", {}).get(timespan_id) or VERIFIED_SEMESTERS.get(timespan_id)
+                if not semester_id:
+                    return f"⚠️ Chưa xác minh được học kỳ cho đợt {timespan_id} từ DTU. Chưa thêm môn."
         classes = parse_class_list(fetch_class_list_html(course_id, semester_id, timespan_id))
     except ValueError as exc:
         return f"❌ {exc} Chưa thêm môn."
@@ -81,6 +89,8 @@ def cmd_track(cfg, args):
         "course_name": course_name,
         "watch_classes": [],
     })
+    if from_link:
+        cfg.setdefault("verified_semesters", {})[timespan_id] = semester_id
     msg_added = f"✅ Đã thêm môn {course_name} (id {course_id}) — kỳ {semester_id}, đợt {timespan_id}.\n\n"
     lines = [msg_added + f"📚 Danh sách lớp — {course_name} (id {course_id}):\n"]
     for c in classes:

@@ -139,3 +139,33 @@ class TrackLinkTests(unittest.TestCase):
         reply = commands.process_message({}, '/help')
         for name in commands.COMMANDS:
             self.assertIn(name, reply)
+
+    def test_detail_without_links_uses_verified_term_without_hocky(self):
+        cfg = {'courses': []}
+        with patch.object(common.requests, 'get', return_value=Mock(content=b'<html>No class links</html>')), \
+             patch.object(commands, 'fetch_class_list_html', return_value=HTML) as fetch:
+            reply = commands.cmd_track(cfg, [DETAIL_URL.replace('615', '1860')])
+        fetch.assert_called_once_with('1860', '96', '96')
+        self.assertIn('kỳ 96, đợt 96', reply)
+        self.assertEqual(cfg['verified_semesters'], {'96': '96'})
+        self.assertNotIn('semester_id', cfg)
+
+    def test_unknown_timespan_does_not_reuse_defaults_or_verified_old_term(self):
+        cfg = {'courses': [], 'semester_id': '96', 'timespan_id': '96', 'verified_semesters': {'96': '96'}}
+        with patch.object(commands, 'discover_semester', side_effect=common.SemesterNotFound), \
+             patch.object(commands, 'fetch_class_list_html') as fetch:
+            reply = commands.cmd_track(cfg, [DETAIL_URL.replace('timespan=96', 'timespan=97')])
+        fetch.assert_not_called()
+        self.assertIn('Chưa xác minh được học kỳ cho đợt 97', reply)
+        self.assertEqual(cfg['courses'], [])
+
+    def test_new_timespan_can_learn_and_reuse_distinct_semester(self):
+        cfg = {'courses': []}
+        link = DETAIL_URL.replace('timespan=96', 'timespan=97')
+        with patch.object(commands, 'discover_semester', side_effect=['108', common.SemesterNotFound]), \
+             patch.object(commands, 'fetch_class_list_html', return_value=HTML) as fetch:
+            commands.cmd_track(cfg, [link])
+            reply = commands.cmd_track(cfg, [link.replace('615', '1860')])
+        self.assertEqual(cfg['verified_semesters'], {'97': '108'})
+        fetch.assert_called_with('1860', '108', '97')
+        self.assertIn('kỳ 108, đợt 97', reply)

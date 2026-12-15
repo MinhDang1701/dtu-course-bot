@@ -170,6 +170,14 @@ def parse_track_target(target):
     raise ValueError("Link phải là trang chi tiết môn hoặc danh sách lớp DTU.")
 
 
+class SemesterNotFound(ValueError):
+    """The detail page contains no usable class link for the requested term."""
+
+
+# Verified against DTU class links and the live HIS 362 class endpoint.
+VERIFIED_SEMESTERS = {"96": "96"}
+
+
 def discover_semester(course_id, timespan_id):
     # Rebuild the request to the known DTU endpoint; never fetch a user-supplied URL.
     response = requests.get(DETAIL_URL, params={
@@ -192,7 +200,7 @@ def discover_semester(course_id, timespan_id):
         except ValueError:
             continue
     if not matches:
-        raise ValueError("Không tìm thấy kỳ từ các liên kết lớp. Kiểm tra môn đã công bố lớp trong đợt này chưa.")
+        raise SemesterNotFound("Không tìm thấy kỳ từ các liên kết lớp.")
     if len(matches) != 1:
         raise ValueError("Link có lớp thuộc nhiều kỳ. Hãy chọn đúng kỳ ở DTU hoặc dùng link danh sách lớp cụ thể.")
     return matches.pop()
