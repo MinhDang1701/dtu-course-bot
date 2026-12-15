@@ -175,3 +175,16 @@ thay vì đọc/ghi vào repo public. Khi đổi token, cập nhật `DTU_DATA_T
 khi token cũ hết hạn. Việc chuyển chỉ ngăn các cập nhật dữ liệu mới lên repo
 public và bỏ file thật khỏi bản mới nhất; các commit public cũ vẫn còn trong
 lịch sử. Không tự viết lại lịch sử hoặc chép đè dữ liệu private khi rollback.
+
+## 8. Nhắc hạn hai token GitHub qua Telegram
+
+Tại repo code → **Settings → Secrets and variables → Actions → Variables**,
+đặt `DTU_CRON_TOKEN_EXPIRES_ON` và `DTU_DATA_TOKEN_EXPIRES_ON` theo định dạng
+`YYYY-MM-DD`. Đây là ngày hết hạn, không phải giá trị token.
+
+Workflow **Telegram token expiry reminders** chạy hàng ngày lúc 09:17 theo
+lịch Việt Nam (GitHub có thể chạy trễ) và chỉ nhắc khi còn **4 ngày** hoặc
+**1 ngày**. Tin nhắc gửi vào cùng chat Telegram đang nhận cảnh báo chỗ trống.
+Workflow không cần token cron hoặc quyền vào kho dữ liệu private. Khi thay
+một token, cập nhật cả ngày hết hạn tương ứng; workflow không tự đọc ngày
+mới từ GitHub. Chạy thủ công cũng chỉ gửi nếu đúng mốc nhắc.

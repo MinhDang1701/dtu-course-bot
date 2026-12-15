@@ -181,3 +181,32 @@ class PrivateDataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileNotFoundError):
                 validate(tmp)
+
+
+class TokenReminderTests(unittest.TestCase):
+    def test_only_four_and_one_days_trigger(self):
+        from datetime import date, timedelta
+        from token_reminders import build_reminders
+
+        settings = {'DTU_CRON_TOKEN_EXPIRES_ON': '2027-10-16',
+                    'DTU_DATA_TOKEN_EXPIRES_ON': '2027-12-16'}
+        for expiry, name in ((date(2027, 10, 16), 'dtu-keycron'),
+                             (date(2027, 12, 16), 'DTU_DATA_TOKEN')):
+            for remaining in (5, 4, 3, 2, 1, 0, -1):
+                messages, invalid = build_reminders(expiry - timedelta(days=remaining), settings)
+                self.assertEqual(invalid, [])
+                self.assertEqual(len(messages), int(remaining in (4, 1)))
+                if messages:
+                    self.assertIn(f'{name} còn {remaining} ngày', messages[0])
+
+    def test_invalid_date_does_not_block_other_reminder(self):
+        from datetime import date
+        from token_reminders import build_reminders
+
+        messages, invalid = build_reminders(date(2027, 12, 15), {
+            'DTU_CRON_TOKEN_EXPIRES_ON': '2027-02-30',
+            'DTU_DATA_TOKEN_EXPIRES_ON': '2027-12-16',
+        })
+        self.assertEqual(invalid, ['DTU_CRON_TOKEN_EXPIRES_ON'])
+        self.assertEqual(len(messages), 1)
+        self.assertIn('DTU_DATA_TOKEN còn 1 ngày', messages[0])
