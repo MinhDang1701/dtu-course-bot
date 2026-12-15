@@ -20,11 +20,12 @@
     "slots": 6,
     "status": "Còn 6 chỗ"
   },
-  "_last_attempt_time": "2026-12-16 02:00:44",
+  "_last_attempt_time": "2026-12-16 02:15:25",
   "_check_errors": [],
-  "_last_success_time": "2026-12-16 02:00:44",
+  "_last_success_time": "2026-12-16 02:15:25",
   "[\"1860\", \"96\", \"96\", \"HIS362202602010\"]": {
     "slots": 0,
     "status": "Hết chỗ"
-  }
+  },
+  "_pending_alerts": []
 }
