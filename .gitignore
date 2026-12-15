@@ -1,2 +1,7 @@
 __pycache__/
 .venv/
+
+/.dtu-private-data/
+/config/courses.json
+/state/state.json
+/state/telegram_offset.json

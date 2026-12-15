@@ -169,3 +169,15 @@ class TrackLinkTests(unittest.TestCase):
         self.assertEqual(cfg['verified_semesters'], {'97': '108'})
         fetch.assert_called_with('1860', '108', '97')
         self.assertIn('kỳ 108, đợt 97', reply)
+
+
+class PrivateDataTests(unittest.TestCase):
+    def test_templates_validate_without_revealing_data(self):
+        from validate_private_data import validate
+        validate(Path(__file__).resolve().parents[1] / 'examples/data')
+
+    def test_missing_private_state_fails_closed(self):
+        from validate_private_data import validate
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                validate(tmp)
