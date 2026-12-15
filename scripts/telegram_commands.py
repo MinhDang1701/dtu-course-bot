@@ -27,7 +27,8 @@ from common import (
     telegram_get_updates,
     telegram_send_message,
     find_course,
-    extract_course_id,
+    parse_track_target,
+    discover_semester,
     fetch_class_list_html,
     parse_class_list,
     resolve_class,
@@ -38,6 +39,9 @@ from common import (
 
 
 def cmd_hocky(cfg, args):
+    if not args:
+        return (f"Học kỳ mặc định: {cfg.get('semester_id') or 'chưa đặt'}\n"
+                f"Đợt mặc định: {cfg.get('timespan_id') or 'chưa đặt'}")
     if len(args) != 2 or not all(arg.isascii() and arg.isdecimal() for arg in args):
         return "❌ Cú pháp: /hocky (semester_id) (timespan_id)"
     cfg["semester_id"] = args[0]
@@ -47,23 +51,29 @@ def cmd_hocky(cfg, args):
 
 
 def cmd_track(cfg, args):
-    semester_id = cfg.get("semester_id")
-    timespan_id = cfg.get("timespan_id")
-    if semester_id is None or timespan_id is None:
-        return "❌ Vui lòng cài đặt học kỳ bằng lệnh /hocky (semester_id) (timespan_id) trước."
+    if not args:
+        return "❌ Cú pháp: /track <link trang môn DTU> [tên] hoặc /track <mã môn> <tên>"
+    try:
+        course_id, semester_id, timespan_id = parse_track_target(args[0])
+        if find_course(cfg, course_id):
+            return f"⚠️ Môn {course_id} đã có. Dùng /classes {course_id} để xem hoặc /untrack {course_id} trước khi đổi kỳ."
+        if timespan_id is None:
+            semester_id, timespan_id = cfg.get("semester_id"), cfg.get("timespan_id")
+            if semester_id is None or timespan_id is None:
+                return "❌ Nhập mã môn cần /hocky trước; hoặc dán link trang môn DTU để tự lấy kỳ."
+            if len(args) < 2:
+                return "❌ Cú pháp: /track <mã môn> <tên môn>"
+        elif semester_id is None:
+            semester_id = discover_semester(course_id, timespan_id)
+        classes = parse_class_list(fetch_class_list_html(course_id, semester_id, timespan_id))
+    except ValueError as exc:
+        return f"❌ {exc} Chưa thêm môn."
+    except Exception:
+        return "❌ Không đọc được dữ liệu DTU. Chưa thêm môn; hãy thử lại sau."
+    if not classes:
+        return "⚠️ DTU chưa trả về lớp cho kỳ và đợt này. Chưa thêm môn."
 
-    if len(args) < 2:
-        return "❌ Cú pháp: /track (course_id hoặc URL môn học) (ten_mon)"
-
-    course_id = extract_course_id(args[0])
-    if course_id is None:
-        return "❌ Không nhận diện được course_id từ tham số đã nhập."
-
-    course_name = " ".join(args[1:])
-
-    if find_course(cfg, course_id):
-        return f"⚠️ Môn {course_id} đã có trong danh sách theo dõi rồi."
-
+    course_name = " ".join(args[1:]) or classes[0]["full_name"].rpartition(" ")[0] or f"Môn {course_id}"
     cfg["courses"].append({
         "course_id": course_id,
         "semester_id": semester_id,
@@ -71,21 +81,7 @@ def cmd_track(cfg, args):
         "course_name": course_name,
         "watch_classes": [],
     })
-
-    msg_added = f"✅ Đã thêm môn {course_name} (id {course_id}).\n\n"
-    
-    try:
-        html = fetch_class_list_html(course_id, semester_id, timespan_id)
-        classes = parse_class_list(html)
-    except Exception as e:
-        return msg_added + f"❌ Lỗi khi lấy danh sách lớp: {e}"
-
-    if not classes:
-        return msg_added + (
-            f"⚠️ Không parse được danh sách lớp cho {course_name}.\n"
-            f"Có thể cấu trúc HTML khác dự đoán — cần gửi mẫu HTML thật để chỉnh lại."
-        )
-
+    msg_added = f"✅ Đã thêm môn {course_name} (id {course_id}) — kỳ {semester_id}, đợt {timespan_id}.\n\n"
     lines = [msg_added + f"📚 Danh sách lớp — {course_name} (id {course_id}):\n"]
     for c in classes:
         lines.append(
@@ -194,7 +190,24 @@ def cmd_status(cfg, args):
             f"Số lỗi lần gần nhất: {len(state.get('_check_errors', []))}")
 
 
+def cmd_help(cfg, args):
+    return (
+        "📋 Các lệnh DTU Course Watcher\n\n"
+        "/track <link trang môn> [tên môn] — Thêm môn và tự lấy kỳ từ link.\n"
+        "/track <mã môn> <tên môn> — Thêm theo kỳ mặc định. Ví dụ: /track 615 CMU-CS 445.\n\n"
+        "/hocky [mã kỳ mã đợt] — Xem hoặc đặt kỳ mặc định cho cách nhập mã môn. Ví dụ: /hocky 96 96.\n\n"
+        "/classes <mã môn> — Xem danh sách lớp. Ví dụ: /classes 615.\n\n"
+        "/select <mã môn> <mã lớp...> — Thay danh sách lớp cần theo dõi. Ví dụ: /select 615 LIS.\n\n"
+        "/list — Xem các môn và lớp đang theo dõi.\n\n"
+        "/untrack <mã môn> — Ngừng theo dõi môn. Ví dụ: /untrack 615.\n\n"
+        "/status — Xem kỳ mặc định và tình trạng kiểm tra.\n\n"
+        "/help — Hiện bảng lệnh này.\n\n"
+        "Bắt đầu: dán link trang môn DTU với /track → chọn lớp bằng /select."
+    )
+
+
 COMMANDS = {
+    "/help": cmd_help,
     "/hocky": cmd_hocky,
     "/track": cmd_track,
     "/untrack": cmd_untrack,

@@ -30,17 +30,24 @@ nằm trong `TELEGRAM_ALLOWED_USER_IDS`. Tin nhắn đã chỉnh sửa không đ
 
 ## 2. Cách dùng qua Telegram
 
-```
-/hocky <semester_id> <timespan_id>
-```
-Ví dụ: `/hocky 95 95`
-→ Cài đặt học kỳ mặc định (semester_id và timespan_id). Lệnh này là bắt buộc chạy trước khi sử dụng `/track` lần đầu.
+Gửi `/help` để xem danh sách lệnh ngay trong Telegram.
 
+**Cách nhanh: dán link trang chi tiết môn trên thanh địa chỉ**, không cần mở
+DevTools hay đặt `/hocky`. Dán URL thuần, không dùng cú pháp link Markdown:
+
+```text
+/track https://courses.duytan.edu.vn/Sites/Home_ChuongTrinhDaoTao.aspx?p=home_listcoursedetail&courseid=615&timespan=96&t=s
 ```
-/track <course_id hoặc URL môn học> <ten_mon>
-```
-Ví dụ: `/track 1860 HIS362` hoặc `/track https://courses.duytan.edu.vn/Modules/academicprogram/CourseClassResult.aspx?courseid=1860&semesterid=95&timespan=95 HIS362`
-→ Thêm môn theo dõi. Lệnh sẽ tự động sử dụng `semester_id` và `timespan_id` được cấu hình từ `/hocky`. Bot sẽ tự động lấy và gửi về danh sách toàn bộ lớp của môn này khi workflow xử lý lệnh chạy.
+
+Bot lấy mã môn và đợt từ link, rồi tìm học kỳ trong liên kết lớp trên trang DTU.
+Có thể thêm tên hiển thị sau URL; nếu bỏ qua, bot dùng tên rút ra từ danh sách
+lớp. Link `CourseClassResult.aspx` có đủ ba ID cũng được hỗ trợ. Bot không lưu
+môn nếu không xác định được một kỳ duy nhất hoặc không đọc được danh sách lớp.
+Nhớ chọn đúng kỳ trên trang DTU trước khi sao chép link.
+
+**Cách nhập mã môn:** dùng `/hocky 95 95` để đặt mặc định, rồi gửi
+`/track 1860 HIS362`. Gửi `/hocky` không có tham số để xem mặc định hiện tại.
+Thêm bằng link không thay đổi các giá trị mặc định này.
 
 ```
 /classes <course_id>

@@ -91,3 +91,51 @@ class BotTests(unittest.TestCase):
             with patch.object(watcher, 'send_change_summary'):
                 watcher.deliver_pending()
             self.assertNotIn('_pending_alerts', common.load_state())
+
+
+DETAIL_URL = ('https://courses.duytan.edu.vn/Sites/Home_ChuongTrinhDaoTao.aspx'
+              '?p=home_listcoursedetail&courseid=615&timespan=96&t=s')
+DETAIL = (Path(__file__).parent / 'fixtures/course_detail.html').read_bytes()
+
+
+class TrackLinkTests(unittest.TestCase):
+    def test_detail_link_tracks_without_defaults_or_custom_name(self):
+        cfg = {'courses': []}
+        response = Mock(content=DETAIL)
+        with patch.object(common.requests, 'get', return_value=response) as get, \
+             patch.object(commands, 'fetch_class_list_html', return_value=HTML) as fetch:
+            reply = commands.process_message(cfg, '/track ' + DETAIL_URL)
+        fetch.assert_called_once_with('615', '107', '96')
+        self.assertEqual(get.call_args.kwargs['params']['timespan'], '96')
+        self.assertIn('kỳ 107, đợt 96', reply)
+        self.assertEqual(cfg['courses'][0]['course_name'], 'TEST 101')
+        self.assertNotIn('semester_id', cfg)
+
+    def test_ambiguous_term_does_not_save_or_fetch_classes(self):
+        cfg = {'courses': []}
+        conflict = DETAIL + DETAIL.replace(b'semesterid=107', b'semesterid=108')
+        with patch.object(common.requests, 'get', return_value=Mock(content=conflict)), \
+             patch.object(commands, 'fetch_class_list_html') as fetch:
+            reply = commands.cmd_track(cfg, [DETAIL_URL])
+        self.assertIn('nhiều kỳ', reply)
+        self.assertEqual(cfg['courses'], [])
+        fetch.assert_not_called()
+
+    def test_result_link_uses_explicit_term_but_does_not_save_on_parse_error(self):
+        cfg = {'courses': [], 'semester_id': '95', 'timespan_id': '95'}
+        link = common.BASE_URL + '?courseid=615&semesterid=107&timespan=96'
+        with patch.object(commands, 'fetch_class_list_html', return_value='<html>Lỗi</html>') as fetch:
+            self.assertIn('Chưa thêm môn', commands.cmd_track(cfg, [link]))
+        fetch.assert_called_once_with('615', '107', '96')
+        self.assertEqual(cfg['courses'], [])
+
+    def test_unknown_host_is_not_fetched(self):
+        with patch.object(common.requests, 'get') as get:
+            reply = commands.cmd_track({'courses': []}, [DETAIL_URL.replace(common.DTU_HOST, 'example.org')])
+        self.assertIn('Chưa thêm môn', reply)
+        get.assert_not_called()
+
+    def test_help_lists_every_command(self):
+        reply = commands.process_message({}, '/help')
+        for name in commands.COMMANDS:
+            self.assertIn(name, reply)

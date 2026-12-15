@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import time
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
@@ -140,16 +141,61 @@ def find_course(cfg, course_id):
     return None
 
 
-def extract_course_id(text):
-    if not text:
-        return None
-    text = text.strip()
-    if text.isdigit():
-        return text
-    match = re.search(r"[?&]courseid=(\d+)", text, re.IGNORECASE)
-    if match:
-        return match.group(1)
-    return None
+DTU_HOST = "courses.duytan.edu.vn"
+DETAIL_PATH = "/Sites/Home_ChuongTrinhDaoTao.aspx"
+DETAIL_URL = f"https://{DTU_HOST}{DETAIL_PATH}"
+RESULT_PATH = "/Modules/academicprogram/CourseClassResult.aspx"
+
+
+def numeric_id(params, key):
+    values = params.get(key, [])
+    if len(values) != 1 or not re.fullmatch(r"[0-9]+", values[0]):
+        raise ValueError(f"Thiếu hoặc không rõ {key} trong link DTU.")
+    return values[0]
+
+
+def parse_track_target(target):
+    if re.fullmatch(r"[0-9]+", target):
+        return target, None, None
+    url = urlsplit(target)
+    if url.scheme not in ("http", "https") or url.netloc.lower() != DTU_HOST:
+        raise ValueError("Dán URL thuần từ courses.duytan.edu.vn hoặc nhập mã môn.")
+    params = parse_qs(url.query, keep_blank_values=True)
+    course_id = numeric_id(params, "courseid")
+    timespan_id = numeric_id(params, "timespan")
+    if url.path.lower() == RESULT_PATH.lower():
+        return course_id, numeric_id(params, "semesterid"), timespan_id
+    if url.path.lower() == DETAIL_PATH.lower() and params.get("p") == ["home_listcoursedetail"]:
+        return course_id, None, timespan_id
+    raise ValueError("Link phải là trang chi tiết môn hoặc danh sách lớp DTU.")
+
+
+def discover_semester(course_id, timespan_id):
+    # Rebuild the request to the known DTU endpoint; never fetch a user-supplied URL.
+    response = requests.get(DETAIL_URL, params={
+        "p": "home_listcoursedetail", "courseid": course_id,
+        "timespan": timespan_id, "t": "s",
+    }, headers=HEADERS, timeout=30)
+    response.raise_for_status()
+    soup = BeautifulSoup(response.content, "html.parser")
+    matches = set()
+    for link in soup.select("a[href]"):
+        url = urlsplit(link["href"])
+        if (url.netloc and url.netloc.lower() != DTU_HOST) or url.path.rsplit("/", 1)[-1].lower() != DETAIL_PATH.rsplit("/", 1)[-1].lower():
+            continue
+        params = parse_qs(url.query, keep_blank_values=True)
+        if params.get("p") != ["home_listclassdetail"] or params.get("timespan") != [timespan_id]:
+            continue
+        try:
+            numeric_id(params, "classid")
+            matches.add(numeric_id(params, "semesterid"))
+        except ValueError:
+            continue
+    if not matches:
+        raise ValueError("Không tìm thấy kỳ từ các liên kết lớp. Kiểm tra môn đã công bố lớp trong đợt này chưa.")
+    if len(matches) != 1:
+        raise ValueError("Link có lớp thuộc nhiều kỳ. Hãy chọn đúng kỳ ở DTU hoặc dùng link danh sách lớp cụ thể.")
+    return matches.pop()
 
 
 BASE_URL = "https://courses.duytan.edu.vn/Modules/academicprogram/CourseClassResult.aspx"
