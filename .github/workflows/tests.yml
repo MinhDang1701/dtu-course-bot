@@ -17,3 +17,24 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: PYTHONPATH=scripts python -m unittest discover -s tests -v
+      - name: Verify live tracking from a DTU link with no semester defaults
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PYTHONPATH: scripts
+        run: |
+          python - <<'PY'
+          from telegram_commands import process_message
+
+          cfg = {"courses": []}
+          url = ("https://courses.duytan.edu.vn/Sites/Home_ChuongTrinhDaoTao.aspx"
+                 "?p=home_listcoursedetail&courseid=1860&timespan=96&t=s")
+          reply = process_message(cfg, f"/track {url}")
+          if not cfg["courses"]:
+              raise SystemExit(f"::error::{reply}")
+          course, = cfg["courses"]
+          assert (course["course_id"], course["semester_id"], course["timespan_id"]) == ("1860", "96", "96")
+          count = sum(line.startswith("• ") for line in reply.splitlines())
+          assert count > 0
+          assert "semester_id" not in cfg and "timespan_id" not in cfg
+          print(f"::notice::HIS 362: /track link succeeded with {count} classes, no /hocky defaults or Telegram credentials")
+          PY

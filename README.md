@@ -43,6 +43,10 @@ Bot lấy mã môn và đợt từ link, rồi tìm học kỳ trong liên kết
 Có thể thêm tên hiển thị sau URL; nếu bỏ qua, bot dùng tên rút ra từ danh sách
 lớp. Link `CourseClassResult.aspx` có đủ ba ID cũng được hỗ trợ. Bot không lưu
 môn nếu không xác định được một kỳ duy nhất hoặc không đọc được danh sách lớp.
+Nếu HTML trang môn không có liên kết lớp, bot có thể dùng kỳ đã xác minh cho
+**đúng đợt đó** (chẳng hạn đợt `96` dùng kỳ `96`) rồi kiểm tra lại danh sách lớp.
+Một link có kỳ xác định và danh sách lớp hợp lệ giúp bot ghi nhớ cặp đó cho
+các môn cùng đợt. Bot không tự dùng kỳ cũ hoặc đoán ID cho đợt chưa xác minh.
 Nhớ chọn đúng kỳ trên trang DTU trước khi sao chép link.
 
 **Cách nhập mã môn:** dùng `/hocky 95 95` để đặt mặc định, rồi gửi
