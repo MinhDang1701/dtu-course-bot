@@ -17,10 +17,19 @@
     "status": "Còn 5 chỗ"
   },
   "[\"615\", \"96\", \"96\", \"CMUCS445202602006\"]": {
-    "slots": 5,
-    "status": "Còn 5 chỗ"
+    "slots": 6,
+    "status": "Còn 6 chỗ"
   },
-  "_last_attempt_time": "2026-12-16 01:15:23",
+  "_last_attempt_time": "2026-12-16 01:30:31",
   "_check_errors": [],
-  "_last_success_time": "2026-12-16 01:15:23"
+  "_last_success_time": "2026-12-16 01:30:31",
+  "_pending_alerts": [
+    {
+      "course_name": "CMU-CS 445 LIS thầy Huy",
+      "class_code": "LIS",
+      "prev_slots": 5,
+      "new_slots": 6,
+      "status": "Còn 6 chỗ"
+    }
+  ]
 }
