@@ -1,132 +1,80 @@
-# DTU Course Watcher Bot
+# Course Watcher Bot
 
-Bot theo dõi chỗ trống lớp tín chỉ , chạy hoàn toàn miễn phí
-trên GitHub Actions (không cần bật máy tính, không cần VPS).
+Theo dõi chỗ trống lớp tín chỉ và gửi cảnh báo qua Telegram. Bot chạy trên GitHub Actions, không cần bật máy cá nhân hay thuê VPS. Mã nguồn và workflow ở repo public; danh sách theo dõi, trạng thái lớp và tiến độ đọc tin nhắn ở repo private.
 
-## 1. Setup ban đầu
+## Dùng bot trên Telegram
 
-1. Tạo bot Telegram qua **@BotFather** trên Telegram → lấy `TELEGRAM_BOT_TOKEN`.
-2. Nhắn bot từ chat riêng hoặc nhóm cần dùng, rồi gọi `getUpdates` của Telegram
-   từ môi trường riêng để lấy `message.chat.id` và, nếu dùng nhóm, `message.from.id`.
-   Không chia sẻ URL chứa token hoặc ghi token vào repo.
-3. Tạo 1 repo GitHub mới (public để không tốn phút chạy, hoặc private nếu
-   muốn giấu code — private thì nên tăng chu kỳ cron lên 20-30 phút để
-   không vượt 2.000 phút/tháng free).
-4. Upload toàn bộ nội dung thư mục này lên repo đó.
-5. Vào repo → **Settings → Secrets and variables → Actions → New repository
-   secret**, thêm 2 secret:
-   - `TELEGRAM_BOT_TOKEN`
-   - `TELEGRAM_CHAT_ID`
-   - `TELEGRAM_ALLOWED_USER_IDS` (chỉ cần cho nhóm): các ID người được phép
-     gửi lệnh, phân cách bằng dấu phẩy. Không cấu hình thì bot bỏ qua lệnh từ nhóm.
-6. Vào tab **Actions** của repo, bấm **Enable workflows** nếu bị tắt mặc định.
-7. Chạy thử **Telegram Commands Handler** hoặc **DTU Course Watcher** bằng
-   **Run workflow** trên nhánh mặc định. Hai workflow cần quyền ghi nội dung
-   (`contents: write`); quy tắc bảo vệ nhánh phải cho phép cơ chế lưu trạng thái
-   bằng commit. Không cần cấp quyền ghi hoặc secrets cho workflow chạy test PR.
+1. Mở trang môn học ở **đúng đợt đăng ký** trên website của trường và sao chép link trên thanh địa chỉ. Không cần F12 hay `/hocky` nếu bot xác minh được kỳ từ link.
+2. Gửi `/track` kèm URL thuần, không bọc trong cú pháp Markdown. Có thể thêm tên hiển thị sau URL hoặc để bot lấy tên từ danh sách lớp:
 
-Bot chỉ nhận lệnh từ `TELEGRAM_CHAT_ID`. Nếu đó là nhóm, người gửi còn phải
-nằm trong `TELEGRAM_ALLOWED_USER_IDS`. Tin nhắn đã chỉnh sửa không được chạy lại.
+   Ví dụ: `/track <URL trang môn>`
 
-## 2. Cách dùng qua Telegram
+3. Khi bot trả danh sách, dùng `/select` để chọn lớp, ví dụ `/select 615 LIS`. Nếu mã lớp ngắn bị trùng, dùng mã đăng ký đầy đủ mà bot hiển thị. **Thêm môn chưa có nghĩa là đã chọn lớp theo dõi.**
 
-Gửi `/help` để xem danh sách lệnh ngay trong Telegram.
+Bot lấy mã môn và đợt từ URL, rồi tìm kỳ từ liên kết lớp hoặc dùng cặp kỳ–đợt đã xác minh cho **đúng đợt đó**. Bot chỉ lưu khi đọc được danh sách lớp. Nếu kỳ mới chưa xác minh được, bot báo lỗi thay vì dùng nhầm kỳ cũ. Link `CourseClassResult.aspx` chứa đủ `courseid`, `semesterid` và `timespan` cũng được hỗ trợ.
 
-**Cách nhanh: dán link trang chi tiết môn trên thanh địa chỉ**, không cần mở
-DevTools hay đặt `/hocky`. Dán URL thuần, không dùng cú pháp link Markdown:
+### Danh sách lệnh
 
-```text
-/track https://courses.duytan.edu.vn/Sites/Home_ChuongTrinhDaoTao.aspx?p=home_listcoursedetail&courseid=615&timespan=96&t=s
-```
+| Lệnh | Công dụng |
+|---|---|
+| `/help` | Xem hướng dẫn ngay trong chat. |
+| `/track <link trang môn> [tên môn]` | Thêm môn từ link và xem danh sách lớp. |
+| `/track <mã môn> <tên môn>` | Thêm môn theo kỳ mặc định, ví dụ `/track 1860 HIS362`. |
+| `/hocky [mã kỳ mã đợt]` | Xem mặc định hiện tại hoặc đặt mặc định cho cách nhập mã môn, ví dụ `/hocky 96 96`. Không đổi kỳ của môn đã thêm. |
+| `/classes <mã môn>` | Xem danh sách lớp hiện tại của môn đã thêm. |
+| `/select <mã môn> <mã lớp...>` | Thay toàn bộ danh sách lớp cần theo dõi của môn. |
+| `/list` | Xem các môn và lớp đang theo dõi. |
+| `/untrack <mã môn>` | Ngừng theo dõi môn và các lớp của môn đó. |
+| `/status` | Xem kỳ mặc định, lần kiểm tra gần nhất và lần thành công gần nhất. |
 
-Bot lấy mã môn và đợt từ link, rồi tìm học kỳ trong liên kết lớp trên trang DTU.
-Có thể thêm tên hiển thị sau URL; nếu bỏ qua, bot dùng tên rút ra từ danh sách
-lớp. Link `CourseClassResult.aspx` có đủ ba ID cũng được hỗ trợ. Bot không lưu
-môn nếu không xác định được một kỳ duy nhất hoặc không đọc được danh sách lớp.
-Nếu HTML trang môn không có liên kết lớp, bot có thể dùng kỳ đã xác minh cho
-**đúng đợt đó** (chẳng hạn đợt `96` dùng kỳ `96`) rồi kiểm tra lại danh sách lớp.
-Một link có kỳ xác định và danh sách lớp hợp lệ giúp bot ghi nhớ cặp đó cho
-các môn cùng đợt. Bot không tự dùng kỳ cũ hoặc đoán ID cho đợt chưa xác minh.
-Nhớ chọn đúng kỳ trên trang DTU trước khi sao chép link.
+Lần kiểm tra hợp lệ đầu tiên của một lớp chỉ ghi số chỗ làm mốc; bot báo khi số chỗ tăng ở lần sau. Môn đã thêm không tự chuyển kỳ: nếu cần theo dõi lại **cùng mã môn** ở kỳ khác, dùng `/untrack` rồi thêm bằng link mới.
 
-**Cách nhập mã môn:** dùng `/hocky 95 95` để đặt mặc định, rồi gửi
-`/track 1860 HIS362`. Gửi `/hocky` không có tham số để xem mặc định hiện tại.
-Thêm bằng link không thay đổi các giá trị mặc định này.
+## Vận hành
 
-```
-/classes <course_id>
-```
-Yêu cầu bot lấy và gửi danh sách lớp hiện tại của 1 môn đã track khi workflow xử lý lệnh chạy.
+| Workflow | Khi nào chạy? |
+|---|---|
+| **Telegram Commands Handler** | Qua `workflow_dispatch` trên `main`. Dùng nút **Run workflow** hoặc để cron-job.org gọi GitHub API. |
+| **workflow kiểm tra chỗ trống** | Lịch GitHub danh nghĩa mỗi 15 phút; cũng có thể chạy thủ công trên `main`. Không cần thêm lịch ngoài nếu lịch này đã đáp ứng nhu cầu. |
+| **Telegram token expiry reminders** | Hằng ngày theo lịch 09:17 giờ Việt Nam, độc lập với cron-job.org và kho private. |
+| **Offline tests** | Khi có PR, hoặc chạy thủ công; không cần secrets Telegram cho bộ test ngoại tuyến. |
 
-```
-/select <course_id> <ma_lop_1> <ma_lop_2> ...
-```
-Ví dụ: `/select 1860 A AE`
-→ Chỉ theo dõi 2 lớp A và AE của môn 1860. Nếu mã ngắn bị trùng, dùng mã
-đăng ký đầy đủ hiển thị trong `/classes`. Bot kiểm tra mã trước khi lưu.
-Lượt kiểm tra đầu tiên của một lớp chỉ ghi nhận số chỗ làm mốc, không gửi cảnh báo.
+GitHub có thể chạy trễ. Hai workflow bot dùng chung nhóm `concurrency` để tránh ghi dữ liệu đồng thời; GitHub có thể thay lượt đang chờ bằng lượt mới hơn. Nếu bot không phản hồi, kiểm tra **Actions → Telegram Commands Handler** trước. Nếu không thấy tin báo chỗ trống, xem `/status`: có thể số chỗ không tăng, hoặc lượt kiểm tra chưa đọc được trang môn. Khi website trả dữ liệu không hợp lệ, bot giữ số chỗ hợp lệ gần nhất.
 
-```
-/list
-```
-Xem tất cả môn + lớp đang theo dõi.
+## Secrets và kho dữ liệu
 
-```
-/untrack <course_id>
-```
-Ngừng theo dõi 1 môn (dùng khi sang học kỳ mới, đổi mã môn).
+| Tên | Nơi lưu / mục đích |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Actions secret của repo public; token từ BotFather. |
+| `TELEGRAM_CHAT_ID` | Actions secret của repo public; chat nhận tin và được phép gửi lệnh. |
+| `TELEGRAM_ALLOWED_USER_IDS` | Actions secret tùy chọn cho nhóm; các ID người dùng được phép, phân cách bằng dấu phẩy. Không khai báo thì bỏ qua lệnh từ nhóm. |
+| Token kho private | Actions secret của repo public; fine-grained GitHub token chỉ chọn repo dữ liệu private, quyền **Contents: Read and write**. |
+| Token cron | Lưu trong header `Authorization` của job trên cron-job.org, không đặt trong URL. Nếu dùng fine-grained token để dispatch, giới hạn vào repo code với quyền **Actions: Read and write**. |
 
-```
-/status
-```
-Kiểm tra bot còn hoạt động, xem lần check gần nhất.
+Hai workflow bot đọc và ghi `config/courses.json`, `state/state.json` và `state/telegram_offset.json` **chỉ trong kho dữ liệu private**. Repo public chỉ chứa JSON mẫu ở [`examples/data/`](examples/data/). Nếu kho đích không private hoặc dữ liệu chưa sẵn sàng, bot dừng thay vì quay về lưu công khai. Không đưa token, cookie hay dữ liệu theo dõi thật vào Git hoặc log công khai.
 
-**Độ trễ lệnh:** Workflow xử lý Telegram trong repo chỉ chạy theo
-`workflow_dispatch`. Sau khi nhắn lệnh, bấm **Run workflow** hoặc cấu hình
-bộ lập lịch bên ngoài gọi API `workflow_dispatch` của GitHub cho workflow này
-trên nhánh mặc định. Repo không cung cấp bộ lập lịch đó hoặc cam kết độ trễ
-1–2 phút. Workflow kiểm tra chỗ chạy theo cron danh nghĩa 15 phút/lần.
-Hai workflow dùng chung nhóm `concurrency`; GitHub có thể thay thế một lượt
-đang chờ bằng lượt mới hơn, nên đây không phải hàng đợi FIFO.
+Runner chuẩn vẫn chạy ở repo public; repo private chỉ lưu JSON và không cần chạy Actions. Việc tách dữ liệu không phát sinh phút Actions private, nhưng không phải cam kết toàn bộ dịch vụ miễn phí mãi mãi. Các bản dữ liệu từng công khai **vẫn có thể nằm trong lịch sử Git**.
 
-## 3. Cách lấy `course_id`, `semester_id`, `timespan_id`
+### Chuyển dữ liệu cũ (chỉ khi cần migration)
 
-Mở trang môn học trên `courses.duytan.edu.vn`, mở DevTools (F12) → tab
-Network → tìm request tới `CourseClassResult.aspx` → xem các tham số
-`courseid`, `semesterid`, `timespan` trong URL.
+1. Khởi tạo repo dữ liệu private với nhánh `main` và cấu hình secret cấp quyền kho private như trên.
+2. Tạm dừng các job cron ngoài và hai workflow bot. Đợi lượt đang chạy kết thúc. Ghi lại SHA đầy đủ của commit `main` cuối cùng còn chứa dữ liệu thật.
+3. Chạy **Migrate bot data to private storage** trên `main` và nhập SHA đó vào `snapshot`. Workflow kiểm tra đích là private, xác thực JSON và không ghi đè nếu kho đích đã có file dữ liệu.
+4. Sau khi migration đạt, bật lại workflow, thử `/status`, chạy watcher một lần, rồi bật lại cron ngoài nếu đang dùng.
 
-## 4. Xử lý khi kiểm tra thất bại
+Không chạy lại migration chỉ để thay token hoặc khởi động lại bot.
 
-`parse_class_list()` trong `scripts/common.py` đọc bảng `tb-calendar` và
-các dòng `tr.lop`. Nếu trang thay cấu trúc hoặc số chỗ không đọc được, bot
-không ghi đè số chỗ hợp lệ trước đó. Xem log workflow và `/status` để phân biệt
-lần thử gần nhất và lần kiểm tra thành công gần nhất. Khi cần cập nhật parser,
-chụp một mẫu HTML đã bỏ dữ liệu cá nhân và bổ sung vào bộ test.
+## Nhắc hạn token
 
-Cảnh báo được lưu vào trạng thái trước khi gửi. Nếu gửi thất bại, lượt chạy
-sau sẽ thử lại; vẫn có thể có tin trùng nếu chỉ một phần tin được gửi hoặc
-GitHub không lưu được xác nhận sau khi gửi. Phản hồi lệnh chỉ được gửi sau
-khi cấu hình và offset đã được đẩy lên Git; nếu gửi phản hồi thất bại, kiểm tra
-log và dùng `/list` hoặc `/status` thay vì giả định thay đổi chưa được lưu.
-Sau khi nâng cấp khóa trạng thái, số chỗ của các lớp đang theo dõi được lấy làm
-mốc mới ở lần đọc hợp lệ đầu tiên. `/hocky` chỉ đổi mặc định cho lượt `/track`
-tiếp theo; dùng `/untrack` rồi `/track` và `/select` để chuyển lớp cũ sang kỳ mới.
+Trong **repo public → Settings → Secrets and variables → Actions → Variables → Repository variables**, tạo hoặc chỉnh hai biến sau:
 
-## 5. Cấu trúc project
+| Biến | Nhập gì? | Khi thay token |
+|---|---|---|
+| Biến ngày hết hạn token cron | Ngày hết hạn của token cron, dạng `YYYY-MM-DD`. | Thay token ở cron-job.org, rồi sửa ngày trong biến này. |
+| Biến ngày hết hạn token kho private | Ngày hết hạn của token kho private, dạng `YYYY-MM-DD`. | Thay secret cấp quyền kho private, rồi sửa ngày trong biến này. |
 
-```
-.
-├── .github/workflows/telegram-commands.yml   # xử lý lệnh Telegram (workflow_dispatch)
-├── .github/workflows/check-courses.yml       # check lớp học định kỳ (mỗi 15 phút)
-├── scripts/
-│   ├── common.py                 # hàm dùng chung (đọc/ghi config, gọi Telegram API, fetch/parse)
-│   ├── telegram_commands.py      # JOB 1
-│   └── check_courses.py          # JOB 2
-├── examples/data/                # JSON mẫu, không chứa dữ liệu theo dõi thật
-└── requirements.txt
-```
+**Variables chỉ chứa ngày, không chứa token.** Workflow đọc ngày mới ở lần chạy kế tiếp, không cần reset và không tự đồng bộ hạn từ GitHub. Tin nhắc gửi vào cùng chat Telegram khi còn **4 ngày** hoặc **1 ngày**. Chạy thủ công ngoài hai mốc sẽ không gửi tin. Workflow không sử dụng hai token GitHub đang được nhắc hạn.
 
-## 6. Phát triển và kiểm thử cục bộ
+## Phát triển cục bộ
 
 ```sh
 python3.11 -m venv .venv
@@ -135,56 +83,6 @@ python -m pip install -r requirements.txt
 PYTHONPATH=scripts python -m unittest discover -s tests -v
 ```
 
-Bộ test dùng HTML mẫu và mô phỏng Telegram, không cần thông tin xác thực.
-`requirements.txt` khóa cả phụ thuộc bắc cầu. Khi thử script thật, đặt
-`DTU_DATA_ROOT` thành đường dẫn tuyệt đối tới thư mục tạm để không ghi đè dữ
-liệu trong repo. Các đường dẫn `config/courses.json`, `state/state.json` và
-`state/telegram_offset.json` được tính từ thư mục đó. Ví dụ chạy thử không
-cần secrets và không gọi mạng (chưa cấu hình môn):
+Bộ test dùng HTML mẫu, thư mục tạm và mô phỏng Telegram; không cần thông tin xác thực.
 
-```sh
-DTU_DATA_ROOT="$(mktemp -d)" python scripts/check_courses.py --stage-only
-```
-
-## 7. Kho dữ liệu riêng, giữ code và Actions public
-
-Hai workflow bot chạy ở repo code nhưng đọc/ghi JSON qua `DTU_DATA_ROOT` trong
-repo private `MinhDang1701/dtu-course-bot-data`. Repo code chỉ chứa dữ liệu mẫu
-ở `examples/data/`. Repo dữ liệu không cần bật Actions hay chứa workflow.
-
-### Chuyển dữ liệu lần đầu
-
-1. Xác nhận repo dữ liệu **Private** và đã có nhánh `main` (khởi tạo bằng một
-   README không chứa dữ liệu). Tạo fine-grained PAT chỉ chọn repo dữ liệu,
-   với **Contents: Read and write**; lưu vào Actions secret `DTU_DATA_TOKEN`
-   của repo code. Không thêm token vào URL, cron-job.org, commit hay chat.
-2. Tạm dừng các job cron và tắt hai workflow bot trên GitHub để dừng cả lịch
-   nội bộ. Chờ các lượt đang chạy kết thúc. Ghi lại **SHA đầy đủ của commit
-   cuối trên `main` còn chứa dữ liệu bot**, ngay trước khi merge bản chuyển đổi.
-3. Sau khi merge, chạy workflow **Migrate bot data to private storage** trên
-   `main`, nhập SHA đó vào `snapshot`. Workflow chỉ copy ba file dữ liệu từ
-   commit đó, kiểm tra đích là private, xác thực JSON, rồi push vào kho riêng.
-   Nếu kho riêng đã có bất kỳ file dữ liệu nào, workflow dừng và không ghi đè.
-4. Khi migration thành công, bật lại hai workflow. Thử gửi `/status`, chạy
-   **Telegram Commands Handler** và **DTU Course Watcher** trên `main`, kiểm
-   tra quyền ghi vào kho riêng, rồi bật lại lịch cron bên ngoài như cũ.
-   Không có cảnh báo nếu số chỗ không tăng là bình thường.
-
-Nếu thiếu token, repo đích không private hoặc dữ liệu chưa sẵn sàng, bot dừng
-thay vì đọc/ghi vào repo public. Khi đổi token, cập nhật `DTU_DATA_TOKEN` trước
-khi token cũ hết hạn. Việc chuyển chỉ ngăn các cập nhật dữ liệu mới lên repo
-public và bỏ file thật khỏi bản mới nhất; các commit public cũ vẫn còn trong
-lịch sử. Không tự viết lại lịch sử hoặc chép đè dữ liệu private khi rollback.
-
-## 8. Nhắc hạn hai token GitHub qua Telegram
-
-Tại repo code → **Settings → Secrets and variables → Actions → Variables**,
-đặt `DTU_CRON_TOKEN_EXPIRES_ON` và `DTU_DATA_TOKEN_EXPIRES_ON` theo định dạng
-`YYYY-MM-DD`. Đây là ngày hết hạn, không phải giá trị token.
-
-Workflow **Telegram token expiry reminders** chạy hàng ngày lúc 09:17 theo
-lịch Việt Nam (GitHub có thể chạy trễ) và chỉ nhắc khi còn **4 ngày** hoặc
-**1 ngày**. Tin nhắc gửi vào cùng chat Telegram đang nhận cảnh báo chỗ trống.
-Workflow không cần token cron hoặc quyền vào kho dữ liệu private. Khi thay
-một token, cập nhật cả ngày hết hạn tương ứng; workflow không tự đọc ngày
-mới từ GitHub. Chạy thủ công cũng chỉ gửi nếu đúng mốc nhắc.
+Mã bot ở [`scripts/`](scripts/), workflow ở [`.github/workflows/`](.github/workflows/), test và HTML mẫu ở [`tests/`](tests/).
