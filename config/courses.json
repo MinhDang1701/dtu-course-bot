@@ -8,8 +8,18 @@
       "watch_classes": [
         "LIS"
       ]
+    },
+    {
+      "course_id": "1860",
+      "semester_id": "96",
+      "timespan_id": "96",
+      "course_name": "HIS 362",
+      "watch_classes": []
     }
   ],
   "semester_id": "96",
-  "timespan_id": "96"
+  "timespan_id": "96",
+  "verified_semesters": {
+    "96": "96"
+  }
 }
