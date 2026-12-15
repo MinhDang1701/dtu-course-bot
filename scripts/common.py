@@ -6,12 +6,16 @@ Các hàm dùng chung cho cả 2 job: telegram_commands.py và check_courses.py
 import json
 import os
 import re
+import tempfile
+import time
+from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 
-CONFIG_PATH = "config/courses.json"
-STATE_PATH = "state/state.json"
-OFFSET_PATH = "state/telegram_offset.json"
+DATA_ROOT = Path(os.environ.get("DTU_DATA_ROOT", Path(__file__).resolve().parents[1]))
+CONFIG_PATH = DATA_ROOT / "config/courses.json"
+STATE_PATH = DATA_ROOT / "state/state.json"
+OFFSET_PATH = DATA_ROOT / "state/telegram_offset.json"
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
@@ -30,9 +34,17 @@ def load_json(path, default):
 
 
 def save_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as f:
+        temp = Path(f.name)
+        try:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+            f.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 def load_config():
@@ -71,30 +83,53 @@ def telegram_get_updates(offset):
         params={"offset": offset, "timeout": 0},
         timeout=20,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"Telegram HTTP {resp.status_code}")
     data = resp.json()
     if not data.get("ok"):
-        raise RuntimeError(f"Telegram getUpdates lỗi: {data}")
+        raise RuntimeError(f"Telegram getUpdates lỗi: {data.get('error_code', 'unknown')}")
     return data.get("result", [])
 
 
-def telegram_send_message(text, parse_mode="HTML"):
+def telegram_send_message(text):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID.")
-    resp = requests.post(
-        f"{TELEGRAM_API}/sendMessage",
-        json={
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": text,
-            "parse_mode": parse_mode,
-            "disable_web_page_preview": True,
-        },
-        timeout=20,
-    )
-    resp.raise_for_status()
+    # Use a conservative budget even for characters represented by UTF-16 pairs.
+    while text:
+        end = min(2000, len(text))
+        if end < len(text):
+            end = (text.rfind("\n", 0, end) + 1) or end
+        _send_telegram_chunk(text[:end])
+        text = text[end:]
+
+
+def _send_telegram_chunk(text):
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        raise RuntimeError("Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID.")
+    for attempt in range(3):
+        resp = requests.post(
+            f"{TELEGRAM_API}/sendMessage",
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": text,
+                "disable_web_page_preview": True,
+            },
+            timeout=20,
+        )
+        if resp.status_code != 429 or attempt == 2:
+            break
+        try:
+            delay = int(resp.json().get("parameters", {}).get("retry_after", 1))
+        except (ValueError, TypeError):
+            delay = 1
+        if delay > 30:
+            break
+        time.sleep(max(1, delay))
+    if not resp.ok:
+        raise RuntimeError(f"Telegram HTTP {resp.status_code}")
     data = resp.json()
     if not data.get("ok"):
-        raise RuntimeError(f"Telegram sendMessage lỗi: {data}")
+        raise RuntimeError(f"Telegram sendMessage lỗi: {data.get('error_code', 'unknown')}")
     return data
 
 
@@ -147,13 +182,13 @@ def parse_class_list(html):
 
     table = soup.find("table", class_="tb-calendar")
     if not table:
-        return results
+        raise ValueError("Không tìm thấy bảng lớp DTU")
 
     rows = table.find_all("tr", class_="lop")
     for row in rows:
         cells = row.find_all("td")
         if len(cells) < 10:
-            continue  # dòng không đủ cột như mong đợi, bỏ qua an toàn
+            raise ValueError("Dòng lớp DTU thiếu cột")
 
         full_name = cells[0].get_text(strip=True)          # "EVR 205 A"
         reg_code = cells[1].get_text(strip=True)            # "EVR205202601001"
@@ -165,12 +200,12 @@ def parse_class_list(html):
         name_parts = full_name.split()
         code = name_parts[-1] if name_parts else full_name
 
-        if slots_text.isdigit():
+        if slots_text.isdecimal():
             slots = int(slots_text)
             status = f"Còn {slots} chỗ"
         else:
-            slots = 0
-            status = "Hết chỗ" if "Hết" in slots_text else slots_text
+            slots = 0 if slots_text.casefold() == "hết chỗ" else None
+            status = slots_text or "Không rõ số chỗ"
 
         results.append({
             "code": code,
@@ -184,3 +219,10 @@ def parse_class_list(html):
 
     return results
 
+
+
+def resolve_class(classes, code):
+    matches = [c for c in classes if c["reg_code"].casefold() == code.casefold()]
+    if not matches:
+        matches = [c for c in classes if c["code"].casefold() == code.casefold()]
+    return matches[0] if len(matches) == 1 and matches[0]["reg_code"] else None

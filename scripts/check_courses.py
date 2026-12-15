@@ -8,8 +8,7 @@ CourseClassResult.aspx (bảng class="tb-calendar", mỗi lớp là 1 <tr class=
 đi sau 1 <tr class="nhom-lop"> phân nhóm). Đã test với mẫu môn EVR 205.
 """
 
-import re
-import sys
+import json
 from datetime import datetime, timezone, timedelta
 
 from common import (
@@ -19,6 +18,7 @@ from common import (
     telegram_send_message,
     fetch_class_list_html,
     parse_class_list,
+    resolve_class,
 )
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -28,9 +28,10 @@ def now_str():
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def check_watched_classes(cfg, state):
+def check_watched_classes(cfg, state, errors=None):
     """So sánh trạng thái lớp đang theo dõi với lần trước, trả về list thay đổi."""
     changes = []
+    errors = errors if errors is not None else []
 
     for course in cfg["courses"]:
         watch = course.get("watch_classes") or []
@@ -43,20 +44,19 @@ def check_watched_classes(cfg, state):
             )
             classes = parse_class_list(html)
         except Exception as e:
-            print(f"[check_courses] Lỗi fetch môn {course['course_name']}: {e}")
+            errors.append(f"{course['course_id']}: {e}")
             continue
 
-        # Cho phép tra theo mã lớp ngắn ("A") hoặc mã đăng ký đầy đủ ("EVR205202601001")
-        classes_by_code = {}
-        for c in classes:
-            classes_by_code[c["code"]] = c
-            classes_by_code[c["reg_code"]] = c
-
+        seen = set()
         for code in watch:
-            key = f"{course['course_id']}:{code}"
-            current = classes_by_code.get(code)
-            if not current:
-                continue  # không tìm thấy lớp này trong lần fetch — bỏ qua, không báo lỗi giả
+            current = resolve_class(classes, code)
+            if not current or current["slots"] is None:
+                errors.append(f"{course['course_id']}:{code}: thiếu lớp hoặc số chỗ không rõ")
+                continue
+            key = json.dumps([str(course[k]) for k in ("course_id", "semester_id", "timespan_id")] + [current["reg_code"]])
+            if key in seen:
+                continue
+            seen.add(key)
 
             prev = state.get(key)
             prev_slots = prev["slots"] if prev else None
@@ -94,13 +94,38 @@ def main():
     cfg = load_config()
     state = load_state()
 
-    changes = check_watched_classes(cfg, state)
-    send_change_summary(changes)
+    errors = []
+    changes = check_watched_classes(cfg, state, errors)
+    state["_last_attempt_time"] = now_str()
+    state["_pending_alerts"] = state.get("_pending_alerts", []) + changes
+    state["_check_errors"] = errors
+    if not errors and any(c.get("watch_classes") for c in cfg["courses"]):
+        state["_last_success_time"] = now_str()
+    save_state(state)
 
-    state["_last_check_time"] = now_str()
 
+def deliver_pending():
+    state = load_state()
+    try:
+        send_change_summary(state.get("_pending_alerts", []))
+    except Exception as exc:
+        raise SystemExit(f"Gửi cảnh báo thất bại ({type(exc).__name__})") from None
+    state.pop("_pending_alerts", None)
     save_state(state)
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stage-only", action="store_true")
+    parser.add_argument("--deliver-only", action="store_true")
+    args = parser.parse_args()
+    if not args.deliver_only:
+        main()
+    if not args.stage_only:
+        deliver_pending()
+    if load_state().get("_check_errors"):
+        for error in load_state()["_check_errors"]:
+            print(error)
+        if not args.stage_only:
+            raise SystemExit(1)

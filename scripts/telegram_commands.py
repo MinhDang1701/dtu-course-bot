@@ -1,6 +1,6 @@
 """
 telegram_commands.py
-JOB 1 — chỉ xử lý tin nhắn Telegram, KHÔNG gọi website Duy Tân.
+JOB 1 — xử lý lệnh Telegram và tra cứu lớp DTU khi cần.
 Nếu phần này lỗi (Telegram API sập, sai cú pháp lệnh...) sẽ không ảnh hưởng
 tới job check lớp học ở job 2.
 
@@ -14,7 +14,9 @@ Lệnh hỗ trợ:
   /status
 """
 
-import sys
+import argparse
+import os
+from pathlib import Path
 import time
 from common import (
     load_config,
@@ -28,11 +30,15 @@ from common import (
     extract_course_id,
     fetch_class_list_html,
     parse_class_list,
+    resolve_class,
+    save_json,
+    load_json,
+    TELEGRAM_CHAT_ID,
 )
 
 
 def cmd_hocky(cfg, args):
-    if len(args) < 2:
+    if len(args) != 2 or not all(arg.isascii() and arg.isdecimal() for arg in args):
         return "❌ Cú pháp: /hocky (semester_id) (timespan_id)"
     cfg["semester_id"] = args[0]
     cfg["timespan_id"] = args[1]
@@ -83,7 +89,7 @@ def cmd_track(cfg, args):
     lines = [msg_added + f"📚 Danh sách lớp — {course_name} (id {course_id}):\n"]
     for c in classes:
         lines.append(
-            f"• {c['code']} — {c['status']} — {c['teacher']}\n"
+            f"• {c['code']} ({c['reg_code']}) — {c['status']} — {c['teacher']}\n"
             f"  {c['schedule']}"
         )
     lines.append(f"\nDùng /select {course_id} (mã lớp...) để chọn lớp theo dõi.")
@@ -139,7 +145,7 @@ def cmd_classes(cfg, args):
     lines = [f"📚 Danh sách lớp — {course['course_name']} (id {course['course_id']}):\n"]
     for c in classes:
         lines.append(
-            f"• {c['code']} — {c['status']} — {c['teacher']}\n"
+            f"• {c['code']} ({c['reg_code']}) — {c['status']} — {c['teacher']}\n"
             f"  {c['schedule']}"
         )
     lines.append(f"\nDùng /select {course['course_id']} (mã lớp...) để chọn lớp theo dõi.")
@@ -156,7 +162,16 @@ def cmd_select(cfg, args):
     course = find_course(cfg, course_id)
     if not course:
         return f"⚠️ Chưa theo dõi môn {course_id}. Dùng /track trước."
-    course["watch_classes"] = class_codes
+    try:
+        classes = parse_class_list(fetch_class_list_html(
+            course["course_id"], course["semester_id"], course["timespan_id"]
+        ))
+    except Exception:
+        return "❌ Không đọc được danh sách lớp DTU; chưa thay đổi lựa chọn."
+    resolved = [resolve_class(classes, code) for code in class_codes]
+    if any(c is None for c in resolved):
+        return "❌ Có mã lớp không tồn tại hoặc bị trùng. Hãy dùng mã đăng ký đầy đủ từ /classes."
+    course["watch_classes"] = list(dict.fromkeys(c["reg_code"] for c in resolved))
     return f"✅ {course['course_name']}: chỉ theo dõi lớp {', '.join(class_codes)}."
 
 
@@ -164,7 +179,7 @@ def cmd_status(cfg, args):
     state = load_state()
     total_courses = len(cfg["courses"])
     total_classes = sum(len(c.get("watch_classes") or []) for c in cfg["courses"])
-    last_check = state.get("_last_check_time", "chưa có lần check nào")
+    last_check = state.get("_last_success_time", "chưa có lần thành công")
     
     sem_str = cfg.get("semester_id") if cfg.get("semester_id") is not None else "(chưa khai báo)"
     time_str = cfg.get("timespan_id") if cfg.get("timespan_id") is not None else "(chưa khai báo)"
@@ -174,7 +189,9 @@ def cmd_status(cfg, args):
             f"Timespan ID: {time_str}\n"
             f"Số môn theo dõi: {total_courses}\n"
             f"Số lớp đang theo dõi: {total_classes}\n"
-            f"Lần check lớp gần nhất: {last_check}")
+            f"Lần thành công gần nhất: {last_check}\n"
+            f"Lần thử gần nhất: {state.get('_last_attempt_time', 'chưa kiểm tra')}\n"
+            f"Số lỗi lần gần nhất: {len(state.get('_check_errors', []))}")
 
 
 COMMANDS = {
@@ -200,45 +217,65 @@ def process_message(cfg, text):
     return handler(cfg, args)
 
 
-def main():
+def authorized(message):
+    chat = message.get("chat", {})
+    if not TELEGRAM_CHAT_ID or str(chat.get("id")) != TELEGRAM_CHAT_ID:
+        return False
+    if chat.get("type") == "private":
+        return True
+    allowed = {item.strip() for item in os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if item.strip()}
+    return str(message.get("from", {}).get("id")) in allowed
+
+
+def collect_replies():
     cfg = load_config()
     offset = load_offset()
-
-    try:
-        updates = telegram_get_updates(offset)
-    except Exception as e:
-        print(f"[telegram_commands] Lỗi khi lấy tin nhắn: {e}")
-        sys.exit(0)  # không làm fail cả job, để job 2 vẫn chạy bình thường
-
-    if not updates:
-        print("[telegram_commands] Không có tin nhắn mới.")
-        return
-
+    updates = telegram_get_updates(offset)
     replies = []
-    max_update_id = offset - 1
-
-    for update in updates:
-        max_update_id = max(max_update_id, update["update_id"])
-        message = update.get("message") or update.get("edited_message")
-        if not message:
+    for update in sorted(updates, key=lambda u: u["update_id"]):
+        offset = max(offset, update["update_id"] + 1)
+        message = update.get("message")
+        if not message or not authorized(message):
             continue
         text = message.get("text", "")
-        if not text.startswith("/"):
-            continue
-        reply = process_message(cfg, text)
-        if reply:
-            replies.append(reply)
+        if text.startswith("/"):
+            reply = process_message(cfg, text)
+            if reply:
+                replies.append(reply)
+    if updates:
+        save_config(cfg)
+        save_offset(offset)
+    return replies
 
-    save_offset(max_update_id + 1)
-    save_config(cfg)
 
+def deliver_replies(replies):
+    failed = False
     for reply in replies:
         try:
             telegram_send_message(reply)
-            time.sleep(0.5)  # tránh gửi quá nhanh bị Telegram giới hạn
-        except Exception as e:
-            print(f"[telegram_commands] Lỗi khi gửi tin nhắn: {e}")
+            time.sleep(0.5)
+        except Exception as exc:
+            # Do not print request exceptions: Telegram URLs contain the bot token.
+            print(f"Gửi phản hồi Telegram thất bại ({type(exc).__name__})")
+            failed = True
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage-replies", type=Path)
+    mode.add_argument("--deliver-replies", type=Path)
+    args = parser.parse_args()
+    if args.deliver_replies:
+        deliver_replies(load_json(args.deliver_replies, []))
+    else:
+        try:
+            replies = collect_replies()
+        except Exception as exc:
+            raise SystemExit(f"Xử lý lệnh thất bại ({type(exc).__name__})") from None
+        if args.stage_replies:
+            save_json(args.stage_replies, replies)
+        else:
+            deliver_replies(replies)
