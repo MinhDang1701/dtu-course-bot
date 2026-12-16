@@ -228,3 +228,41 @@ class StatusDiagnosticsTests(unittest.TestCase):
         with patch.object(watcher, 'fetch_class_list_html', side_effect=OSError('private-query')):
             watcher.check_watched_classes({'courses': [COURSE]}, {}, errors)
         self.assertEqual(errors, [{'course_id': COURSE['course_id'], 'reason': 'fetch'}])
+
+
+class CheckCommandTests(unittest.TestCase):
+    def test_check_reads_selected_classes_only_and_does_not_modify_state(self):
+        from copy import deepcopy
+
+        # Resolve a short code and its full registration code to the same class.
+        cfg = {'courses': [dict(COURSE, watch_classes=['A', 'TEST101001']),
+                           dict(COURSE, course_id='2', course_name='Skipped', watch_classes=[])]}
+        before = deepcopy(cfg)
+        row = HTML.split('<tr class="lop">')[1].split('</tr>')[0]
+        extra = '<tr class="lop">' + row.replace('TEST 101 A', 'TEST 101 B').replace('TEST101001', 'TEST101002') + '</tr>'
+        html = HTML.replace('</table>', extra + '</table>')
+        with patch.object(commands, 'fetch_class_list_html', return_value=html) as fetch, \
+             patch.object(commands, 'load_state') as state:
+            reply = commands.process_message(cfg, '/check')
+        fetch.assert_called_once_with('1', '2', '3')
+        state.assert_not_called()
+        self.assertEqual(cfg, before)
+        self.assertEqual(reply.count('A (TEST101001): còn 2 chỗ'), 1)
+        self.assertNotIn('TEST101002', reply)
+        self.assertNotIn('Skipped', reply)
+
+    def test_check_continues_after_fetch_error_and_distinguishes_full_from_unknown(self):
+        cfg = {'courses': [dict(COURSE, course_id=str(i)) for i in (1, 2, 3)]}
+        with patch.object(commands, 'fetch_class_list_html', side_effect=[
+                OSError('raw error'), HTML.replace('>2<', '>0<'), HTML.replace('>2<', '>N/A<')]):
+            reply = commands.process_message(cfg, '/check')
+        self.assertIn('Không đọc được danh sách lớp', reply)
+        self.assertNotIn('raw error', reply)
+        self.assertIn('hết chỗ', reply)
+        self.assertIn('chưa rõ số chỗ', reply)
+
+    def test_check_without_selected_classes_does_not_fetch(self):
+        with patch.object(commands, 'fetch_class_list_html') as fetch:
+            reply = commands.process_message({'courses': [dict(COURSE, watch_classes=[])]}, '/check')
+        self.assertIn('Chưa chọn lớp', reply)
+        fetch.assert_not_called()

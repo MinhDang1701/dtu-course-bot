@@ -181,6 +181,39 @@ def cmd_select(cfg, args):
     return f"✅ {course['course_name']}: chỉ theo dõi lớp {', '.join(class_codes)}."
 
 
+def cmd_check(cfg, args):
+    if args:
+        return "❌ Cú pháp: /check (không cần tham số)."
+    watched = [course for course in cfg["courses"] if course.get("watch_classes")]
+    if not watched:
+        return "📭 Chưa chọn lớp theo dõi. Dùng /select để chọn lớp trước."
+
+    lines = ["📋 Số chỗ hiện tại của các lớp đang theo dõi"]
+    for course in watched:
+        lines.append(f"\n{course['course_name']} (mã môn {course['course_id']})")
+        try:
+            classes = parse_class_list(fetch_class_list_html(
+                course["course_id"], course["semester_id"], course["timespan_id"]
+            ))
+        except Exception:
+            lines.append("⚠️ Không đọc được danh sách lớp lúc này.")
+            continue
+        seen = set()
+        for code in dict.fromkeys(course["watch_classes"]):
+            section = resolve_class(classes, code)
+            if section is None:
+                lines.append(f"• {code}: không tìm thấy lớp hoặc mã bị trùng")
+                continue
+            reg_code = section["reg_code"]
+            if reg_code in seen:
+                continue
+            seen.add(reg_code)
+            slots = section["slots"]
+            availability = "chưa rõ số chỗ" if slots is None else "hết chỗ" if slots == 0 else f"còn {slots} chỗ"
+            lines.append(f"• {section['code']} ({reg_code}): {availability}")
+    return "\n".join(lines)
+
+
 def cmd_status(cfg, args):
     state = load_state()
     total_courses = len(cfg["courses"])
@@ -228,6 +261,7 @@ def cmd_help(cfg, args):
         "/select <mã môn> <mã lớp...> — Thay danh sách lớp cần theo dõi. Ví dụ: /select 615 LIS.\n\n"
         "/list — Xem các môn và lớp đang theo dõi.\n\n"
         "/untrack <mã môn> — Ngừng theo dõi môn. Ví dụ: /untrack 615.\n\n"
+        "/check — Tra số chỗ hiện tại của các lớp đã chọn bằng /select.\n\n"
         "/status — Xem kỳ mặc định và tình trạng kiểm tra.\n\n"
         "/help — Hiện bảng lệnh này.\n\n"
         "Bắt đầu: dán link trang môn DTU với /track → chọn lớp bằng /select."
@@ -243,6 +277,7 @@ COMMANDS = {
     "/classes": cmd_classes,
     "/select": cmd_select,
     "/status": cmd_status,
+    "/check": cmd_check,
 }
 
 

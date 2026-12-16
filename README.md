@@ -25,9 +25,12 @@ Bot lấy mã môn và đợt từ URL, rồi tìm kỳ từ liên kết lớp h
 | `/select <mã môn> <mã lớp...>` | Thay toàn bộ danh sách lớp cần theo dõi của môn. |
 | `/list` | Xem các môn và lớp đang theo dõi. |
 | `/untrack <mã môn>` | Ngừng theo dõi môn và các lớp của môn đó. |
+| `/check` | Tra số chỗ hiện tại của các lớp đã chọn bằng `/select`; bỏ qua môn chưa chọn lớp. |
 | `/status` | Xem kỳ mặc định, lần kiểm tra gần nhất và lần thành công gần nhất. |
 
 Lần kiểm tra hợp lệ đầu tiên của một lớp chỉ ghi số chỗ làm mốc; bot báo khi số chỗ tăng ở lần sau. Môn đã thêm không tự chuyển kỳ: nếu cần theo dõi lại **cùng mã môn** ở kỳ khác, dùng `/untrack` rồi thêm bằng link mới.
+
+`/check` tra dữ liệu khi workflow đọc lệnh xử lý tin nhắn. Lệnh chỉ xem, không đổi danh sách theo dõi, mốc so sánh hay lịch cảnh báo 5 phút.
 
 ## Vận hành
 
