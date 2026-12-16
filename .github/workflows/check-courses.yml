@@ -1,8 +1,6 @@
 name: DTU Course Watcher
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"   # mỗi 15 phút
   workflow_dispatch: {}       # cho phép bấm chạy tay để test
 
 concurrency:
