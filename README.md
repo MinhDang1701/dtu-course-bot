@@ -34,7 +34,7 @@ Lần kiểm tra hợp lệ đầu tiên của một lớp chỉ ghi số chỗ 
 | Workflow | Khi nào chạy? |
 |---|---|
 | **Telegram Commands Handler** | Qua `workflow_dispatch` trên `main`. Dùng nút **Run workflow** hoặc để cron-job.org gọi GitHub API. |
-| **workflow kiểm tra chỗ trống** | Lịch GitHub danh nghĩa mỗi 15 phút; cũng có thể chạy thủ công trên `main`. Không cần thêm lịch ngoài nếu lịch này đã đáp ứng nhu cầu. |
+| **workflow kiểm tra chỗ trống** | cron-job.org gọi `workflow_dispatch` mỗi 5 phút trên `main`. Vẫn có thể chạy thủ công; không có lịch GitHub riêng. |
 | **Telegram token expiry reminders** | Hằng ngày theo lịch 09:17 giờ Việt Nam, độc lập với cron-job.org và kho private. |
 | **Offline tests** | Khi có PR, hoặc chạy thủ công; không cần secrets Telegram cho bộ test ngoại tuyến. |
 
